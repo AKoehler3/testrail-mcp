@@ -181,7 +181,7 @@ export function registerSectionTools(
 			try {
 				const updateData: { name?: string; description?: string } = {};
 				if (name) updateData.name = name;
-				if (description) updateData.description = description;
+				if (description !== undefined) updateData.description = description;
 
 				const section = await testRailClient.sections.updateSection(
 					sectionId,

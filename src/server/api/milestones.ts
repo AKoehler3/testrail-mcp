@@ -5,6 +5,7 @@ import {
 	addMilestoneSchema,
 	getMilestonesSchema,
 	updateMilestoneSchema,
+	deleteMilestoneSchema,
 } from "../../shared/schemas/milestones.js";
 
 /**
@@ -16,6 +17,45 @@ export function registerMilestoneTools(
 	server: McpServer,
 	testRailClient: TestRailClient,
 ): void {
+	server.tool(
+		"deleteMilestone",
+		"Permanently deletes a milestone. Cannot be undone. Requires explicit authorization for the exact milestone; verify project, scope and associated artifacts before calling. Not a substitute for deleting associated plans or runs.",
+		deleteMilestoneSchema.shape,
+		async (args) => {
+			try {
+				const { milestoneId } = deleteMilestoneSchema.parse(args);
+				await testRailClient.milestones.deleteMilestone(milestoneId);
+				return {
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify(
+								createSuccessResponse(
+									`Milestone ${milestoneId} deleted successfully`,
+								),
+							),
+						},
+					],
+				};
+			} catch (error) {
+				return {
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify(
+								createErrorResponse(
+									`Error deleting milestone ${args.milestoneId}`,
+									error,
+								),
+							),
+						},
+					],
+					isError: true,
+				};
+			}
+		},
+	);
+
 	// Get all milestones for a project
 	server.tool(
 		"getMilestones",

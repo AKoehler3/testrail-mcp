@@ -531,6 +531,47 @@ export function registerCaseTools(
 		},
 	);
 
+	// Retrieve selected field metadata scoped to one project
+	server.tool(
+		"getCaseFieldsForProject",
+		"Retrieves exact TestRail case fields and only global or selected-project configurations. REQUIRED: systemNames, projectId.",
+		{
+			systemNames: getTestCaseFieldsSchema.shape.systemNames,
+			projectId: getTestCaseFieldsSchema.shape.projectId,
+		},
+		async (args, extra) => {
+			try {
+				const requestedSystemNames = new Set(args.systemNames);
+				const caseFields = (await testRailClient.cases.getCaseFields())
+					.filter((field) => requestedSystemNames.has(field.system_name))
+					.map((field) => ({
+						...field,
+						configs: field.configs.filter(
+							(config) =>
+								config.context.is_global ||
+								config.context.project_ids.includes(args.projectId),
+						),
+					}));
+				const successResponse = createSuccessResponse(
+					"Test case fields retrieved successfully",
+					{ caseFields },
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(successResponse) }],
+				};
+			} catch (error) {
+				const errorResponse = createErrorResponse(
+					"Error fetching project test case fields",
+					error,
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(errorResponse) }],
+					isError: true,
+				};
+			}
+		},
+	);
+
 	// Copy test cases to section
 	server.tool(
 		"copyToSection",

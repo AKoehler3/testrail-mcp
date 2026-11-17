@@ -9,9 +9,36 @@ import {
 	AddPlanInputType,
 	AddPlanEntryInputType,
 	AddRunToPlanEntryInputType,
+	UpdatePlanInputType,
+	UpdatePlanEntryInputType,
+	UpdateRunInPlanEntryInputType,
+	RerunPlanInputType,
+	DeletePlanInputType,
 } from "../../shared/schemas/plans.js";
 
+function assertCaseSelection(data: {
+	includeAll?: boolean;
+	caseIds?: number[];
+}): void {
+	if (data.includeAll === false && data.caseIds === undefined) {
+		throw new Error("includeAll=false requires explicit caseIds");
+	}
+	if (data.caseIds !== undefined && data.includeAll !== false) {
+		throw new Error("caseIds requires explicit includeAll=false");
+	}
+}
+
 export class PlansClient extends BaseTestRailClient {
+	async deletePlan(
+		planId: DeletePlanInputType["planId"],
+	): Promise<void> {
+		try {
+			await this.client.post(`/api/v2/delete_plan/${planId}`, {});
+		} catch (error) {
+			throw handleApiError(error, `Failed to delete test plan ${planId}`);
+		}
+	}
+
 	/**
 	 * Gets all test plans for a project
 	 * @param projectId The ID of the project
@@ -151,6 +178,113 @@ export class PlansClient extends BaseTestRailClient {
 				error,
 				`Failed to add run to plan entry ${entryId} in plan ${planId}`,
 			);
+		}
+	}
+
+	async updatePlan(
+		planId: UpdatePlanInputType["planId"],
+		data: Omit<UpdatePlanInputType, "planId">,
+	): Promise<TestRailPlan> {
+		try {
+			const payload: Record<string, unknown> = {};
+			if (data.name !== undefined) payload.name = data.name;
+			if (data.description !== undefined)
+				payload.description = data.description;
+			if (data.milestoneId !== undefined)
+				payload.milestone_id = data.milestoneId;
+			if (data.startOn !== undefined) payload.start_on = data.startOn;
+			if (data.dueOn !== undefined) payload.due_on = data.dueOn;
+			if (data.refs !== undefined) payload.refs = data.refs;
+			const response: AxiosResponse<TestRailPlan> = await this.client.post(
+				`/api/v2/update_plan/${planId}`,
+				payload,
+			);
+			return response.data;
+		} catch (error) {
+			throw handleApiError(error, `Failed to update test plan ${planId}`);
+		}
+	}
+
+	async updatePlanEntry(
+		planId: UpdatePlanEntryInputType["planId"],
+		entryId: UpdatePlanEntryInputType["entryId"],
+		data: Omit<UpdatePlanEntryInputType, "planId" | "entryId">,
+	): Promise<TestRailPlanEntry> {
+		try {
+			assertCaseSelection(data);
+			const payload: Record<string, unknown> = { name: data.name };
+			if (data.description !== undefined)
+				payload.description = data.description;
+			if (data.assignedtoId !== undefined)
+				payload.assignedto_id = data.assignedtoId;
+			if (data.startOn !== undefined) payload.start_on = data.startOn;
+			if (data.dueOn !== undefined) payload.due_on = data.dueOn;
+			if (data.includeAll !== undefined) payload.include_all = data.includeAll;
+			if (data.caseIds !== undefined) payload.case_ids = data.caseIds;
+			if (data.refs !== undefined) payload.refs = data.refs;
+			const response: AxiosResponse<TestRailPlanEntry> = await this.client.post(
+				`/api/v2/update_plan_entry/${planId}/${encodeURIComponent(entryId)}`,
+				payload,
+			);
+			return response.data;
+		} catch (error) {
+			throw handleApiError(
+				error,
+				`Failed to update plan entry ${entryId} in plan ${planId}`,
+			);
+		}
+	}
+
+	async updateRunInPlanEntry(
+		runId: UpdateRunInPlanEntryInputType["runId"],
+		data: Omit<UpdateRunInPlanEntryInputType, "runId">,
+	): Promise<TestRailRun> {
+		try {
+			assertCaseSelection(data);
+			const payload: Record<string, unknown> = {};
+			if (data.description !== undefined)
+				payload.description = data.description;
+			if (data.assignedtoId !== undefined)
+				payload.assignedto_id = data.assignedtoId;
+			if (data.startOn !== undefined) payload.start_on = data.startOn;
+			if (data.dueOn !== undefined) payload.due_on = data.dueOn;
+			if (data.includeAll !== undefined) payload.include_all = data.includeAll;
+			if (data.caseIds !== undefined) payload.case_ids = data.caseIds;
+			if (data.refs !== undefined) payload.refs = data.refs;
+			const response: AxiosResponse<TestRailRun> = await this.client.post(
+				`/api/v2/update_run_in_plan_entry/${runId}`,
+				payload,
+			);
+			return response.data;
+		} catch (error) {
+			throw handleApiError(
+				error,
+				`Failed to update run ${runId} in its plan entry`,
+			);
+		}
+	}
+
+	async rerunPlan(
+		planId: RerunPlanInputType["planId"],
+		data: Omit<RerunPlanInputType, "planId"> = {},
+	): Promise<TestRailPlan> {
+		try {
+			const payload: Record<string, unknown> = {};
+			if (data.name !== undefined) payload.name = data.name;
+			if (data.milestoneId !== undefined)
+				payload.milestone_id = data.milestoneId;
+			if (data.statusIds !== undefined) payload.status_ids = data.statusIds;
+			if (data.copyAssignees !== undefined)
+				payload.copy_assignees = data.copyAssignees;
+			if (data.copyAiPriority !== undefined)
+				payload.copy_ai_priority = data.copyAiPriority;
+			const response: AxiosResponse<TestRailPlan> = await this.client.post(
+				`/api/v2/rerun_plan/${planId}`,
+				payload,
+			);
+			return response.data;
+		} catch (error) {
+			throw handleApiError(error, `Failed to rerun test plan ${planId}`);
 		}
 	}
 

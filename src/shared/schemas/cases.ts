@@ -152,7 +152,17 @@ export const deleteTestCaseSchema = z.object({
 export const getTestCaseTypesSchema = z.object({});
 
 // Schema for retrieving test case fields
-export const getTestCaseFieldsSchema = z.object({});
+export const getTestCaseFieldsSchema = z.object({
+	systemNames: z
+		.array(z.string().min(1))
+		.min(1)
+		.describe("Exact TestRail case field system names to return"),
+	projectId: z
+		.number()
+		.int()
+		.positive()
+		.describe("Keep only global and this project's field configurations"),
+});
 
 // Schema for copying test cases to a section
 export const copyTestCasesToSectionSchema = z.object({

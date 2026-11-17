@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+export const deleteRunSchema = z
+	.object({
+		runId: z
+			.number()
+			.int()
+			.positive()
+			.safe()
+			.describe("Standalone TestRail Run ID"),
+		soft: z
+			.boolean()
+			.optional()
+			.describe(
+				"True previews affected tests without deleting; false or omission deletes",
+			),
+	})
+	.strict();
+
+export type DeleteRunInputType = z.infer<typeof deleteRunSchema>;
+
 // Schema for retrieving test runs for a project
 export const getRunsSchema = {
 	projectId: z.number().describe("TestRail Project ID"),
@@ -23,11 +42,31 @@ export const getRunsSchema = {
 		.number()
 		.optional()
 		.describe("Only return runs for this test suite"),
+	isCompleted: z
+		.boolean()
+		.optional()
+		.describe(
+			"False for open runs, true for completed runs; omission preserves TestRail's completed-only default",
+		),
+	includePlanRuns: z
+		.boolean()
+		.optional()
+		.describe(
+			"Include plan-owned runs when true; false or omission returns standalone runs only",
+		),
 	limit: z
 		.number()
+		.int()
+		.min(1)
+		.max(250)
 		.optional()
 		.describe("The number of runs to return per page"),
-	offset: z.number().optional().describe("The offset to start returning runs"),
+	offset: z
+		.number()
+		.int()
+		.min(0)
+		.optional()
+		.describe("The offset to start returning runs"),
 };
 
 // Schema for retrieving a specific test run
@@ -123,6 +162,7 @@ export type TestRailTest = z.infer<typeof TestRailTestSchema>;
  */
 export const TestRailRunSchema = z.object({
 	id: z.number(),
+	project_id: z.number(),
 	suite_id: z.number(),
 	name: z.string(),
 	description: z.string(),
@@ -141,8 +181,18 @@ export const TestRailRunSchema = z.object({
 	custom_status_count: z.record(z.number()),
 	created_on: z.number(),
 	created_by: z.number(),
-	plan_id: z.number(),
+	plan_id: z.number().nullable(),
 	url: z.string(),
 	refs: z.string(),
 });
 export type TestRailRun = z.infer<typeof TestRailRunSchema>;
+
+export type TestRailRunsResponse =
+	| TestRailRun[]
+	| {
+			runs: TestRailRun[];
+			offset: number;
+			limit: number;
+			size: number;
+			_links: { next: string | null; prev: string | null };
+	  };

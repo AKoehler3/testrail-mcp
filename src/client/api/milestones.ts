@@ -6,9 +6,20 @@ import {
 	AddMilestoneInputType,
 	GetMilestonesInputType,
 	UpdateMilestoneInputType,
+	DeleteMilestoneInputType,
 } from "../../shared/schemas/milestones.js";
 
 export class MilestonesClient extends BaseTestRailClient {
+	async deleteMilestone(
+		milestoneId: DeleteMilestoneInputType["milestoneId"],
+	): Promise<void> {
+		try {
+			await this.client.post(`/api/v2/delete_milestone/${milestoneId}`, {});
+		} catch (error) {
+			throw handleApiError(error, `Failed to delete milestone ${milestoneId}`);
+		}
+	}
+
 	/**
 	 * Gets all milestones for a project
 	 * @param projectId The ID of the project

@@ -1,6 +1,10 @@
 import { AxiosResponse } from "axios";
 import { BaseTestRailClient } from "./baseClient.js";
-import { TestRailRun, TestRailTest } from "../../shared/schemas/runs.js";
+import {
+	TestRailRun,
+	TestRailTest,
+	TestRailRunsResponse,
+} from "../../shared/schemas/runs.js";
 import { TestRailResult } from "../../shared/schemas/results.js";
 import { handleApiError } from "./utils.js";
 import {
@@ -8,9 +12,25 @@ import {
 	GetRunsInputType,
 	AddRunInputType,
 	UpdateRunInputType,
+	DeleteRunInputType,
 } from "../../shared/schemas/runs.js";
 
 export class RunsClient extends BaseTestRailClient {
+	async deleteRun(
+		runId: DeleteRunInputType["runId"],
+		soft?: DeleteRunInputType["soft"],
+	): Promise<unknown> {
+		try {
+			const url = soft
+				? `/api/v2/delete_run/${runId}?soft=1`
+				: `/api/v2/delete_run/${runId}`;
+			const response: AxiosResponse<unknown> = await this.client.post(url, {});
+			return response.data;
+		} catch (error) {
+			throw handleApiError(error, `Failed to delete test run ${runId}`);
+		}
+	}
+
 	/**
 	 * Gets a specific test run by ID
 	 * @param runId The ID of the test run
@@ -36,12 +56,12 @@ export class RunsClient extends BaseTestRailClient {
 	async getRuns(
 		projectId: GetRunsInputType["projectId"],
 		filters?: Record<string, string | number | boolean | null | undefined>,
-	): Promise<TestRailRun[]> {
+	): Promise<TestRailRunsResponse> {
 		try {
-			const response: AxiosResponse<TestRailRun[]> = await this.client.get(
-				`/api/v2/get_runs/${projectId}`,
-				{ params: filters },
-			);
+			const response: AxiosResponse<TestRailRunsResponse> =
+				await this.client.get(`/api/v2/get_runs/${projectId}`, {
+					params: filters,
+				});
 			return response.data;
 		} catch (error) {
 			throw handleApiError(

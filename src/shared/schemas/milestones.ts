@@ -1,5 +1,18 @@
 import { z } from "zod";
 
+export const deleteMilestoneSchema = z
+	.object({
+		milestoneId: z
+			.number()
+			.int()
+			.positive()
+			.safe()
+			.describe("TestRail Milestone ID"),
+	})
+	.strict();
+
+export type DeleteMilestoneInputType = z.infer<typeof deleteMilestoneSchema>;
+
 // Schema for retrieving all milestones in a project
 export const getMilestonesSchema = {
 	projectId: z.number().describe("TestRail Project ID"),

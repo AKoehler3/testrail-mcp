@@ -11,6 +11,14 @@ export const getPlanSchema = {
 	planId: z.number().describe("TestRail Plan ID"),
 };
 
+export const deletePlanSchema = z
+	.object({
+		planId: z.number().int().positive().safe().describe("TestRail Plan ID"),
+	})
+	.strict();
+
+export type DeletePlanInputType = z.infer<typeof deletePlanSchema>;
+
 // Schema for adding a new test plan
 export const addPlanSchema = z.object({
 	projectId: z.number().describe("TestRail Project ID"),
@@ -69,6 +77,154 @@ export const addRunToPlanEntrySchema = z.object({
 	refs: z.string().optional().describe("References"),
 });
 
+export const updatePlanSchema = z
+	.object({
+		planId: z.number().int().positive().describe("TestRail Plan ID"),
+		name: z.string().min(1).optional().describe("New test plan name"),
+		description: z
+			.string()
+			.optional()
+			.describe("Test plan description; empty string clears it"),
+		milestoneId: z
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.describe("Milestone ID"),
+		startOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Start date as UNIX timestamp"),
+		dueOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Due date as UNIX timestamp"),
+		refs: z.string().optional().describe("External references"),
+	})
+	.strict();
+
+export const updatePlanEntrySchema = z
+	.object({
+		planId: z.number().int().positive().describe("TestRail Plan ID"),
+		entryId: z.string().min(1).describe("Plan entry ID, not the child run ID"),
+		name: z.string().min(1).describe("Test plan entry/run name"),
+		description: z
+			.string()
+			.optional()
+			.describe("Entry description; empty string clears it"),
+		assignedtoId: z
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.describe("Assigned user ID"),
+		startOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Start date as UNIX timestamp"),
+		dueOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Due date as UNIX timestamp"),
+		includeAll: z
+			.boolean()
+			.optional()
+			.describe("Explicit case selection mode; false requires caseIds"),
+		caseIds: z
+			.array(z.number().int().positive())
+			.optional()
+			.describe("Selected case IDs when includeAll is false"),
+		refs: z.string().optional().describe("External references"),
+	})
+	.strict();
+
+export const updateRunInPlanEntrySchema = z
+	.object({
+		runId: z
+			.number()
+			.int()
+			.positive()
+			.describe(
+				"Configuration-based plan child run ID; requires TestRail 6.4+",
+			),
+		description: z
+			.string()
+			.optional()
+			.describe("Run description; empty string clears it"),
+		assignedtoId: z
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.describe("Assigned user ID"),
+		startOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Start date as UNIX timestamp"),
+		dueOn: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe("Due date as UNIX timestamp"),
+		includeAll: z
+			.boolean()
+			.optional()
+			.describe("Explicit case selection mode; false requires caseIds"),
+		caseIds: z
+			.array(z.number().int().positive())
+			.optional()
+			.describe("Selected case IDs when includeAll is false"),
+		refs: z.string().optional().describe("External references"),
+	})
+	.strict();
+
+export const rerunPlanSchema = z
+	.object({
+		planId: z
+			.number()
+			.int()
+			.positive()
+			.describe(
+				"Existing source plan ID; creates a new plan in the same project",
+			),
+		name: z
+			.string()
+			.min(1)
+			.optional()
+			.describe("New plan name; omitted keeps the original name"),
+		milestoneId: z
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.describe("New plan milestone ID"),
+		statusIds: z
+			.array(z.number().int().positive())
+			.min(1)
+			.optional()
+			.describe("Source test statuses to include; OMIT to include all tests"),
+		copyAssignees: z
+			.boolean()
+			.optional()
+			.describe("Copy source run assignees; server default false"),
+		copyAiPriority: z
+			.boolean()
+			.optional()
+			.describe("Copy AI priority; TestRail Cloud only, server default true"),
+	})
+	.strict();
+
 // Create Zod objects from each schema
 export const GetPlansInput = z.object(getPlansSchema);
 export const GetPlanInput = z.object(getPlanSchema);
@@ -82,6 +238,12 @@ export type GetPlanInputType = z.infer<typeof GetPlanInput>;
 export type AddPlanInputType = z.infer<typeof AddPlanInput>;
 export type AddPlanEntryInputType = z.infer<typeof AddPlanEntryInput>;
 export type AddRunToPlanEntryInputType = z.infer<typeof AddRunToPlanEntryInput>;
+export type UpdatePlanInputType = z.infer<typeof updatePlanSchema>;
+export type UpdatePlanEntryInputType = z.infer<typeof updatePlanEntrySchema>;
+export type UpdateRunInPlanEntryInputType = z.infer<
+	typeof updateRunInPlanEntrySchema
+>;
+export type RerunPlanInputType = z.infer<typeof rerunPlanSchema>;
 
 /**
  * TestRail API Response for Plan Entry
