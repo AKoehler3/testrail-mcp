@@ -118,6 +118,12 @@ Start the server from the MCP view in VS Code. The first start can take longer w
 
 The `#main` reference follows the latest repository version. For repeatable installations, replace it with a release tag or commit SHA.
 
+For the BBW QA workspace, `BBW_QA_GENERATION_ROOT` optionally enables the read-only
+`checkGenerationPayloads` and `checkGenerationGolden` tools. Set it only to an
+absolute path to a trusted QA checkout: the connector imports that checkout's
+generation validators. Omit it for other workspaces. Rebuild and restart the
+connector after updating the integration.
+
 ## Other MCP clients
 
 Clients that use the `mcpServers` configuration format can use the same command and environment variables:

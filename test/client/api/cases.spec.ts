@@ -660,4 +660,50 @@ describe('Cases API', () => {
     // Verify axios post was not called
     expect(mockAxiosInstance.post).not.toHaveBeenCalled();
   });
+
+  it('bulk creates test cases via POST /api/v2/add_cases/{section_id} and normalizes plain-text fields', async () => {
+    const mockCreated = [
+      {
+        id: 101,
+        title: 'Bulk Case 1',
+        section_id: 55,
+        template_id: 2,
+        type_id: 1,
+        priority_id: 2,
+        created_by: 1,
+        created_on: 1609459200,
+        suite_id: 1,
+        custom_epic: '<p>DIG-1</p>',
+      },
+      {
+        id: 102,
+        title: 'Bulk Case 2',
+        section_id: 55,
+        template_id: 2,
+        type_id: 1,
+        priority_id: 2,
+        created_by: 1,
+        created_on: 1609459201,
+        suite_id: 1,
+      },
+    ];
+    mockAxiosInstance.post.mockResolvedValueOnce({ data: mockCreated });
+
+    const casesPayload = [
+      { title: 'Bulk Case 1', template_id: 2, type_id: 1, custom_epic: '<p>DIG-1</p>' },
+      { title: 'Bulk Case 2', template_id: 2, type_id: 1 },
+    ];
+    const result = await client.cases.addCases(55, casesPayload);
+
+    expect(mockAxiosInstance.post).toHaveBeenCalledWith('/api/v2/add_cases/55', {
+      cases: [
+        { title: 'Bulk Case 1', template_id: 2, type_id: 1, custom_epic: 'DIG-1' },
+        { title: 'Bulk Case 2', template_id: 2, type_id: 1 },
+      ],
+    });
+    expect(result).toHaveLength(2);
+    expect(result[0].id).toBe(101);
+    expect(result[0].custom_epic).toBe('DIG-1');
+    expect(result[1].id).toBe(102);
+  });
 }); 

@@ -15,6 +15,7 @@ import {
 	GetTestCaseInput,
 	GetTestCasesInput,
 	AddTestCaseInput,
+	AddTestCasesInput,
 	UpdateTestCaseInput,
 	DeleteTestCaseInput,
 	CopyTestCasesToSectionInput,
@@ -61,11 +62,15 @@ export class CasesClient extends BaseTestRailClient {
 	 * @returns Promise with test case details
 	 */
 	async getCase(caseId: GetTestCaseInput["caseId"]): Promise<TestRailCase> {
+		return normalizeCaseResponse(await this.getOriginalCase(caseId));
+	}
+
+	async getOriginalCase(caseId: GetTestCaseInput["caseId"]): Promise<TestRailCase> {
 		try {
 			const response: AxiosResponse<TestRailCase> = await this.client.get(
 				`/api/v2/get_case/${caseId}`,
 			);
-			return normalizeCaseResponse(response.data);
+			return response.data;
 		} catch (error) {
 			throw handleApiError(error, `Failed to get test case ${caseId}`);
 		}
@@ -148,6 +153,39 @@ export class CasesClient extends BaseTestRailClient {
 			throw handleApiError(
 				error,
 				`Failed to add test case to section ${sectionId}`,
+			);
+		}
+	}
+
+	/**
+	 * Adds multiple test cases to a section in one native API call
+	 * @param sectionId The ID of the section
+	 * @param cases Array of test case payloads
+	 * @returns Promise with array of created test cases
+	 */
+	async addCases(
+		sectionId: AddTestCasesInput["sectionId"],
+		cases: AddCaseData[],
+	): Promise<TestRailCase[]> {
+		try {
+			const validatedCases = cases.map((item) =>
+				addCaseDataSchema.parse(normalizePlainTextCustomFields(item)),
+			);
+			const response: AxiosResponse<
+				TestRailCase[] | { cases: TestRailCase[] }
+			> = await this.client.post(`/api/v2/add_cases/${sectionId}`, {
+				cases: validatedCases,
+			});
+			const created = Array.isArray(response.data)
+				? response.data
+				: Array.isArray(response.data?.cases)
+					? response.data.cases
+					: [];
+			return created.map(normalizeCaseResponse);
+		} catch (error) {
+			throw handleApiError(
+				error,
+				`Failed to bulk add test cases to section ${sectionId}`,
 			);
 		}
 	}

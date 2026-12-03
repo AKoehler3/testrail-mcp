@@ -108,6 +108,58 @@ export const addTestCaseSchema = z.object({
 		),
 });
 
+// Schema for a single case item in bulk addCases (accepts camelCase MCP fields or snake_case TestRail API payloads)
+export const addTestCaseItemSchema = z
+	.object({
+		title: z.string().describe("Test case title"),
+		typeId: z.number().optional().describe("Test case type ID"),
+		priorityId: z.number().optional().describe("Test case priority ID"),
+		estimate: z.string().optional().describe("Test case estimated time"),
+		milestoneId: z.number().optional().describe("TestRail Milestone ID"),
+		refs: z.string().optional().describe("Test case references"),
+		templateId: z
+			.number()
+			.optional()
+			.describe("Template ID (use 2 for custom_steps_separated support)"),
+		customPrerequisites: z.string().optional().describe("Prerequisites"),
+		customSteps: z.string().optional().describe("Test case steps"),
+		customExpected: z.string().optional().describe("Expected results"),
+		customStepsSeparated: z
+			.array(
+				z
+					.object({
+						content: z.string().describe("Step content"),
+						expected: z.string().describe("Expected result"),
+					})
+					.passthrough(),
+			)
+			.optional()
+			.describe("Separated test steps array (requires template_id=2)"),
+		customFields: z
+			.record(z.unknown())
+			.optional()
+			.describe(
+				"Additional custom fields as key-value pairs (e.g., {custom_case_security_score: 'high'})",
+			),
+	})
+	.passthrough();
+
+// Schema for bulk adding test cases to a section via POST /api/v2/add_cases/{section_id}
+export const addTestCasesSchema = z.object({
+	sectionId: z.number().describe("TestRail Section ID"),
+	cases: z
+		.array(addTestCaseItemSchema)
+		.min(1)
+		.describe("Array of test case definitions to create in this section"),
+	verifyReadback: z
+		.boolean()
+		.optional()
+		.default(true)
+		.describe(
+			"When true (default), performs an independent GET get_case/{id} readback for every created case",
+		),
+});
+
 // Schema for updating a test case
 export const updateTestCaseSchema = z.object({
 	caseId: z.number().describe("TestRail Case ID"),
@@ -222,6 +274,7 @@ export const updateTestCasesSchema = z.object({
 export const getTestCaseInputSchema = getTestCaseSchema;
 export const getTestCasesInputSchema = getTestCasesSchema;
 export const addTestCaseInputSchema = addTestCaseSchema;
+export const addTestCasesInputSchema = addTestCasesSchema;
 export const updateTestCaseInputSchema = updateTestCaseSchema;
 export const deleteTestCaseInputSchema = deleteTestCaseSchema;
 export const getTestCaseTypesInputSchema = getTestCaseTypesSchema;
@@ -235,6 +288,7 @@ export const updateTestCasesInputSchema = updateTestCasesSchema;
 export type GetTestCaseInput = z.infer<typeof getTestCaseInputSchema>;
 export type GetTestCasesInput = z.infer<typeof getTestCasesInputSchema>;
 export type AddTestCaseInput = z.infer<typeof addTestCaseInputSchema>;
+export type AddTestCasesInput = z.infer<typeof addTestCasesInputSchema>;
 export type UpdateTestCaseInput = z.infer<typeof updateTestCaseInputSchema>;
 export type DeleteTestCaseInput = z.infer<typeof deleteTestCaseInputSchema>;
 export type GetTestCaseTypesInput = z.infer<typeof getTestCaseTypesInputSchema>;

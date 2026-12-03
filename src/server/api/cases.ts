@@ -1,10 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TestRailClient } from "../../client/api/index.js";
 import { createSuccessResponse, createErrorResponse } from "./utils.js";
+import { registerGenerationChecks } from "./generation-checks.js";
 import {
 	getTestCaseSchema,
 	getTestCasesSchema,
 	addTestCaseSchema,
+	addTestCasesSchema,
 	updateTestCaseSchema,
 	deleteTestCaseSchema,
 	getTestCaseTypesSchema,
@@ -28,6 +30,7 @@ export function registerCaseTools(
 	server: McpServer,
 	testRailClient: TestRailClient,
 ): void {
+	registerGenerationChecks(server, testRailClient.cases);
 	// Extract column names from TestRailCase type
 	type ColumnName = keyof TestRailCase;
 	const availableColumns = Object.keys(
@@ -315,6 +318,89 @@ export function registerCaseTools(
 			} catch (error) {
 				const errorResponse = createErrorResponse(
 					`Error creating test case in section ${args.sectionId}`,
+					error,
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(errorResponse) }],
+					isError: true,
+				};
+			}
+		},
+	);
+
+	// Bulk add multiple test cases to a section via native POST /api/v2/add_cases/{section_id}
+	server.tool(
+		"addCases",
+		"Creates multiple test cases in a section in one native TestRail API call (POST /api/v2/add_cases/{section_id}) and optionally performs independent getCase readback on every created case. Accepts either camelCase fields or direct snake_case TestRail API payloads (such as the objects validated by checkGenerationPayloads). REQUIRED: sectionId, cases (non-empty array). OPTIONAL: verifyReadback (default true).",
+		{
+			sectionId: addTestCasesSchema.shape.sectionId,
+			cases: addTestCasesSchema.shape.cases,
+			verifyReadback: addTestCasesSchema.shape.verifyReadback,
+		},
+		async (args) => {
+			try {
+				const { sectionId, cases, verifyReadback = true } = args;
+				const camelMap: Record<string, string> = {
+					typeId: "type_id",
+					priorityId: "priority_id",
+					milestoneId: "milestone_id",
+					templateId: "template_id",
+					customPrerequisites: "custom_preconds",
+					customSteps: "custom_steps",
+					customExpected: "custom_expected",
+					customStepsSeparated: "custom_steps_separated",
+				};
+
+				const payloads = cases.map((item) => {
+					const data: Record<string, unknown> = {};
+					for (const [key, value] of Object.entries(item)) {
+						if (key === "customFields" && value && typeof value === "object") {
+							for (const [cfKey, cfValue] of Object.entries(
+								value as Record<string, unknown>,
+							)) {
+								data[cfKey] = cfValue;
+							}
+						} else if (key in camelMap) {
+							data[camelMap[key]] = value;
+						} else {
+							data[key] = value;
+						}
+					}
+					for (const key of Object.keys(data)) {
+						const value = data[key];
+						if (value === undefined || value === null || value === "") {
+							delete data[key];
+						}
+					}
+					return data;
+				});
+
+				const createdCases = await testRailClient.cases.addCases(
+					sectionId,
+					payloads,
+				);
+				const createdIds = createdCases.map((tc) => tc.id);
+				let verifiedCases = createdCases;
+				if (verifyReadback) {
+					verifiedCases = await Promise.all(
+						createdIds.map((id) => testRailClient.cases.getCase(id)),
+					);
+				}
+
+				const successResponse = createSuccessResponse(
+					`${createdCases.length} test case(s) created successfully`,
+					{
+						cases: verifiedCases,
+						createdIds,
+						readbackVerified: verifyReadback,
+					},
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(successResponse) }],
+				};
+			} catch (error) {
+				const errorResponse = createErrorResponse(
+					`Error bulk creating test cases in section ${args.sectionId}`,
 					error,
 				);
 				return {
