@@ -60,6 +60,28 @@ export const deleteSectionSchema = {
 	soft: z.boolean().optional().describe("True for soft delete (preview only)"),
 };
 
+// Schema for upserting a managed BBW-QA coverage block in a section description
+export const upsertSectionCoverageBlockSchema = {
+	sectionId: z.number().int().positive().describe("TestRail Section ID"),
+	ticketKey: z
+		.string()
+		.regex(/^[A-Z][A-Z0-9]*-\d+$/, "Exact Jira ticket key required")
+		.describe("Exact Jira ticket key (e.g. DIG-5621)"),
+	block: z
+		.string()
+		.min(1)
+		.describe(
+			'Rendered [[BBW-QA:TEST-COVERAGE:START ticket="<KEY>"]]...[[BBW-QA:TEST-COVERAGE:END]] block',
+		),
+	formatHtml: z
+		.boolean()
+		.optional()
+		.default(true)
+		.describe(
+			"When true (default), formats blank-line paragraphs as <p> and single newlines as <br> for clean TestRail rendering",
+		),
+};
+
 // Create Zod objects from each schema
 export const GetSectionInput = z.object(getSectionSchema);
 export const GetSectionsInput = z.object(getSectionsSchema);

@@ -8,7 +8,38 @@ import {
 	moveSectionSchema,
 	updateSectionSchema,
 	deleteSectionSchema,
+	upsertSectionCoverageBlockSchema,
 } from "../../shared/schemas/sections.js";
+
+const COVERAGE_MARKER_RE =
+	/\[\[BBW-QA:TEST-COVERAGE:(START ticket="([^"]+)"|END)\]\]/gu;
+
+function normalizeSectionText(raw: string | null | undefined): string {
+	if (raw == null) return "";
+	let value = raw.replace(/\r\n/gu, "\n");
+	if (/^(?:<p>[\s\S]*?<\/p>\n*)+$/u.test(value.trim())) {
+		const paragraphs = [...value.matchAll(/<p>([\s\S]*?)<\/p>/gu)].map((m) =>
+			m[1].replace(/<br\s*\/?>/giu, "\n"),
+		);
+		value = paragraphs.join("\n\n");
+	}
+	return value
+		.replace(/&quot;/gu, '"')
+		.replace(/&#39;/gu, "'")
+		.replace(/&amp;/gu, "&");
+}
+
+function formatPlainTextAsHtml(text: string): string {
+	const paragraphs = text
+		.replace(/\r\n/gu, "\n")
+		.trim()
+		.split(/\n{2,}/u)
+		.map((p) => p.trim())
+		.filter(Boolean);
+	return paragraphs
+		.map((p) => `<p>${p.replace(/\n/gu, "<br>")}</p>`)
+		.join("\n");
+}
 
 /**
  * Function to register section-related API tools
@@ -226,6 +257,116 @@ export function registerSectionTools(
 			} catch (error) {
 				const errorResponse = createErrorResponse(
 					`Error deleting section ${sectionId}`,
+					error,
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(errorResponse) }],
+					isError: true,
+				};
+			}
+		},
+	);
+
+	// Upsert managed BBW-QA coverage block with clean <p>/<br> formatting and 1-call readback
+	server.tool(
+		"upsertSectionCoverageBlock",
+		'Reads a TestRail section description, preserves any manual text outside the [[BBW-QA:TEST-COVERAGE:START ticket="<KEY>"]]...[[BBW-QA:TEST-COVERAGE:END]] block, formats paragraphs cleanly with <p> and <br> for TestRail HTML rendering, updates the section if changed, and performs direct getSection readback — all in one call. REQUIRED: sectionId, ticketKey, block.',
+		upsertSectionCoverageBlockSchema,
+		async ({ sectionId, ticketKey, block, formatHtml = true }) => {
+			try {
+				const currentSection =
+					await testRailClient.sections.getSection(sectionId);
+				const currentPlain = normalizeSectionText(currentSection.description);
+				if (/<[^>]*>/u.test(currentPlain)) {
+					const errorResponse = createErrorResponse(
+						`Section ${sectionId} contains unsupported rich HTML; skipping managed coverage block update to preserve manual content`,
+						new Error("UNSUPPORTED_RICH_HTML"),
+					);
+					return {
+						content: [{ type: "text", text: JSON.stringify(errorResponse) }],
+						isError: true,
+					};
+				}
+
+				const normalizedBlock = block.replace(/\r\n/gu, "\n").trim();
+				const markers = [...currentPlain.matchAll(COVERAGE_MARKER_RE)];
+				let nextPlain: string;
+				if (markers.length === 0) {
+					nextPlain = currentPlain.trim()
+						? `${currentPlain.trim()}\n\n${normalizedBlock}`
+						: normalizedBlock;
+				} else if (
+					markers.length === 2 &&
+					markers[0][1] === `START ticket="${ticketKey}"` &&
+					markers[1][1] === "END" &&
+					(markers[0].index ?? 0) < (markers[1].index ?? 0)
+				) {
+					const startIdx = markers[0].index ?? 0;
+					const endIdx = (markers[1].index ?? 0) + markers[1][0].length;
+					const before = currentPlain.slice(0, startIdx).trimEnd();
+					const after = currentPlain.slice(endIdx).trimStart();
+					nextPlain = [before, normalizedBlock, after]
+						.filter(Boolean)
+						.join("\n\n");
+				} else {
+					const errorResponse = createErrorResponse(
+						`Section ${sectionId} has malformed or conflicting managed coverage markers for ${ticketKey}`,
+						new Error("CONFLICTING_COVERAGE_MARKERS"),
+					);
+					return {
+						content: [{ type: "text", text: JSON.stringify(errorResponse) }],
+						isError: true,
+					};
+				}
+
+				const nextDescription = formatHtml
+					? formatPlainTextAsHtml(nextPlain)
+					: nextPlain;
+				if (
+					(currentSection.description ?? "").trim() === nextDescription.trim()
+				) {
+					const successResponse = createSuccessResponse(
+						"Section coverage block already up to date",
+						{
+							sectionId,
+							ticketKey,
+							updated: false,
+							unchanged: true,
+							readbackVerified: true,
+						},
+					);
+					return {
+						content: [{ type: "text", text: JSON.stringify(successResponse) }],
+					};
+				}
+
+				await testRailClient.sections.updateSection(sectionId, {
+					description: nextDescription,
+				});
+				const verifiedSection =
+					await testRailClient.sections.getSection(sectionId);
+				const verifiedPlain = normalizeSectionText(verifiedSection.description);
+				const readbackVerified =
+					verifiedPlain.includes(
+						`[[BBW-QA:TEST-COVERAGE:START ticket="${ticketKey}"]]`,
+					) && verifiedPlain.includes("[[BBW-QA:TEST-COVERAGE:END]]");
+
+				const successResponse = createSuccessResponse(
+					"Section coverage block updated and verified",
+					{
+						sectionId,
+						ticketKey,
+						updated: true,
+						unchanged: false,
+						readbackVerified,
+					},
+				);
+				return {
+					content: [{ type: "text", text: JSON.stringify(successResponse) }],
+				};
+			} catch (error) {
+				const errorResponse = createErrorResponse(
+					`Error upserting coverage block on section ${sectionId}`,
 					error,
 				);
 				return {
