@@ -52,6 +52,37 @@ type Checks = {
 	): Promise<Record<string, unknown>>;
 };
 
+export async function runGenerationPayloadCheck(
+	cases: TestRailClient["cases"],
+	input: z.infer<typeof payloadInput>,
+	root = process.env.BBW_QA_GENERATION_ROOT,
+): Promise<Record<string, unknown>> {
+	if (!root || !isAbsolute(root)) {
+		throw new Error(
+			"BBW_QA_GENERATION_ROOT must be an absolute workspace path",
+		);
+	}
+	const module = (await import(
+		pathToFileURL(
+			join(
+				root,
+				"test-case-generation",
+				"scripts",
+				"testrail-generation-checks.mjs",
+			),
+		).href
+	)) as { createTestRailGenerationChecks(reader: Reader): Checks };
+	const adapter = module.createTestRailGenerationChecks({
+		getCaseFields: () => cases.getCaseFields(),
+		getCaseTypes: () => cases.getCaseTypes(),
+		getCase: (caseId) => cases.getOriginalCase(caseId),
+	});
+	if (!input.sandbox && input.payloads.length === 0) {
+		throw new Error("Provide at least one exact case payload");
+	}
+	return adapter.checkPayloads(input);
+}
+
 export function registerGenerationChecks(
 	server: McpServer,
 	cases: TestRailClient["cases"],

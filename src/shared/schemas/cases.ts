@@ -144,6 +144,21 @@ export const addTestCaseItemSchema = z
 	})
 	.passthrough();
 
+// Optional inline QA payload validation options for addCases (runs checkGenerationPayloads before writing)
+export const addTestCasesValidateSchema = z.object({
+	requestId: z
+		.string()
+		.uuid()
+		.describe("Fresh generation invocation UUID"),
+	teamKey: z
+		.string()
+		.regex(/^[a-z][a-z0-9-]{0,40}$/)
+		.describe("Configured BBW team key (e.g. transaction)"),
+	projectId: z.number().int().positive().safe().describe("Target TestRail Project ID"),
+	suiteId: z.number().int().positive().safe().describe("Target TestRail Suite ID"),
+	sandbox: z.boolean().describe("True for sandbox (sprint-test), false for production"),
+});
+
 // Schema for bulk adding test cases to a section via POST /api/v2/add_cases/{section_id}
 export const addTestCasesSchema = z.object({
 	sectionId: z.number().describe("TestRail Section ID"),
@@ -157,6 +172,11 @@ export const addTestCasesSchema = z.object({
 		.default(true)
 		.describe(
 			"When true (default), performs an independent GET get_case/{id} readback for every created case",
+		),
+	validate: addTestCasesValidateSchema
+		.optional()
+		.describe(
+			"Optional inline QA payload validation (same validator as checkGenerationPayloads). When provided, all payloads are validated before writing; if any payload fails validation, zero cases are written.",
 		),
 });
 

@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TestRailClient } from "../../client/api/index.js";
 import { createSuccessResponse, createErrorResponse } from "./utils.js";
-import { registerGenerationChecks } from "./generation-checks.js";
+import { registerGenerationChecks, runGenerationPayloadCheck } from "./generation-checks.js";
 import {
 	getTestCaseSchema,
 	getTestCasesSchema,
@@ -331,15 +331,16 @@ export function registerCaseTools(
 	// Bulk add multiple test cases to a section via native POST /api/v2/add_cases/{section_id}
 	server.tool(
 		"addCases",
-		"Creates multiple test cases in a section in one native TestRail API call (POST /api/v2/add_cases/{section_id}) and optionally performs independent getCase readback on every created case. Accepts either camelCase fields or direct snake_case TestRail API payloads (such as the objects validated by checkGenerationPayloads). REQUIRED: sectionId, cases (non-empty array). OPTIONAL: verifyReadback (default true).",
+		"Creates multiple test cases in a section in one native TestRail API call (POST /api/v2/add_cases/{section_id}), with optional inline QA payload validation (validate) before writing and optional independent getCase readback (verifyReadback, default true). Accepts either camelCase fields or direct snake_case TestRail API payloads. REQUIRED: sectionId, cases (non-empty array). OPTIONAL: verifyReadback (default true), validate ({ requestId, teamKey, projectId, suiteId, sandbox }).",
 		{
 			sectionId: addTestCasesSchema.shape.sectionId,
 			cases: addTestCasesSchema.shape.cases,
 			verifyReadback: addTestCasesSchema.shape.verifyReadback,
+			validate: addTestCasesSchema.shape.validate,
 		},
 		async (args) => {
 			try {
-				const { sectionId, cases, verifyReadback = true } = args;
+				const { sectionId, cases, verifyReadback = true, validate } = args;
 				const camelMap: Record<string, string> = {
 					typeId: "type_id",
 					priorityId: "priority_id",
@@ -375,6 +376,37 @@ export function registerCaseTools(
 					return data;
 				});
 
+				let validationResult: Record<string, unknown> | undefined;
+				if (validate) {
+					validationResult = await runGenerationPayloadCheck(
+						testRailClient.cases,
+						{
+							requestId: validate.requestId,
+							teamKey: validate.teamKey,
+							projectId: validate.projectId,
+							suiteId: validate.suiteId,
+							sandbox: validate.sandbox,
+							payloads,
+						},
+					);
+					if (validationResult.valid !== true) {
+						return {
+							isError: true,
+							content: [
+								{
+									type: "text",
+									text: JSON.stringify({
+										success: false,
+										error:
+											"Inline payload validation failed; zero cases were written to TestRail.",
+										validation: validationResult,
+									}),
+								},
+							],
+						};
+					}
+				}
+
 				const createdCases = await testRailClient.cases.addCases(
 					sectionId,
 					payloads,
@@ -393,6 +425,14 @@ export function registerCaseTools(
 						cases: verifiedCases,
 						createdIds,
 						readbackVerified: verifyReadback,
+						...(validationResult
+							? {
+									validation: {
+										valid: true,
+										checkCount: payloads.length,
+									},
+								}
+							: {}),
 					},
 				);
 				return {
